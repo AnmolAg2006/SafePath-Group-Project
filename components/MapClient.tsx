@@ -7,21 +7,27 @@ import MapSection from "./MapSection"
 import FitBounds from "./FitBounds"
 import { RouteSegment } from "@/lib/routeSegments"
 
+type Props = {
+  segments: RouteSegment[]
+  highlightedIndex: number | null
+  focusPoint: [number, number] | null
+}
+
 export default function MapClient({
   segments,
-}: {
-  segments: RouteSegment[]
-}) {
+  highlightedIndex,
+  focusPoint,
+}: Props) {
   const [mapError, setMapError] = useState(false)
   const [retryKey, setRetryKey] = useState(0)
-  const points = segments.flatMap((s) => s.points)
+  const points = segments.flatMap(s => s.points)
 
   return (
     <div className="relative">
       <MapContainer
         center={[22.5, 78.9]}
         zoom={5}
-        className="h-[450px] w-full rounded-xl"
+        className="h-[630px] w-full rounded-xl"
       >
         <TileLayer
           key={retryKey}
@@ -33,8 +39,12 @@ export default function MapClient({
           }}
         />
 
-        <MapSection segments={segments} />
-        <FitBounds points={points} />
+        <MapSection
+          segments={segments}
+          highlightedIndex={highlightedIndex}
+          focusPoint={focusPoint}
+        />
+        {!focusPoint && <FitBounds points={points} />}
       </MapContainer>
 
       {mapError && (
