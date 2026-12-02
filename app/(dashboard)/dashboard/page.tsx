@@ -1,65 +1,68 @@
-"use client"
+"use client";
 
-import { useState } from "react"
-import RoutePanel from "@/components/RoutePanel"
-import MapView from "@/components/MapView"
-import { getRoute } from "@/lib/route"
-import { sampleRoute } from "@/lib/routeSample"
-import { getWeather, WeatherPoint } from "@/lib/weather"
-import { calculateSafety } from "@/lib/safety"
-import { SafetyResult } from "@/lib/safety"
-import { buildRouteSegments } from "@/lib/routeSegments"
-import { RouteSegment } from "@/lib/routeSegments"
+import { useState, useEffect } from "react";
+import RoutePanel from "@/components/RoutePanel";
+import MapView from "@/components/MapView";
+import RouteLegend from "@/components/RouteLegend";
+import { generateForecastAlerts, ForecastAlert } from "@/lib/alerts";
+import { getRoute } from "@/lib/route";
+import { sampleRoute } from "@/lib/routeSample";
+import { getForecastWeather, WeatherPoint } from "@/lib/weather";
+import { calculateSafety, SafetyResult } from "@/lib/safety";
+import { buildRouteSegments, RouteSegment } from "@/lib/routeSegments";
+import { getBestDepartureTime } from "@/lib/departureAdvisor";
 
 export default function DashboardPage() {
-  const [start, setStart] = useState<[number, number]>()
-  const [end, setEnd] = useState<[number, number]>()
-  const [route, setRoute] = useState<[number, number][]>([])
-  const [weather, setWeather] = useState<WeatherPoint[]>([])
-  const [loading, setLoading] = useState(false)
-  const [safety, setSafety] = useState<SafetyResult | null>(null)
-  const [segments, setSegments] = useState<RouteSegment[]>([])
+  const [loading, setLoading] = useState(false);
+  const [segments, setSegments] = useState<RouteSegment[]>([]);
+  const [safety, setSafety] = useState<SafetyResult | null>(null);
+  const [alerts, setAlerts] = useState<ForecastAlert[]>([]);
+  const [bestDeparture, setBestDeparture] = useState<{
+    startInHours: number;
+    label: string;
+    score: number;
+    level: "SAFE" | "CAUTION" | "DANGER";
+    dangerPercent: number;
+  } | null>(null);
 
-  async function onAnalyze(
-    s: [number, number],
-    e: [number, number]
-  ) {
+  async function onAnalyze(start: [number, number], end: [number, number]) {
     try {
-      setLoading(true)
+      setLoading(true);
 
-      // 1️⃣ Save start & end
-      setStart(s)
-      setEnd(e)
+      /* 1️⃣ Get road route */
+      const { route } = await getRoute(start, end);
 
-      // 2️⃣ Get real road route
-      const result = await getRoute(s, e)
-      setRoute(result.route)
+      /* 2️⃣ Sample points */
+      const points = sampleRoute(route);
 
-      // 3️⃣ Sample points along route
-      const points = sampleRoute(result.route)
+      /* 3️⃣ ETA-aware forecast mapping */
+      const now = Math.floor(Date.now() / 1000); // seconds
 
-      // 4️⃣ Fetch weather for each sample point
-      const weatherData = await Promise.all(
-        points.map(([lat, lng]) => getWeather(lat, lng))
-      )
-      const segs = buildRouteSegments(result.route, weatherData)
-setSegments(segs)
+      const weatherNested = await Promise.all(
+        points.map(([lat, lon]) => getForecastWeather(lat, lon))
+      );
 
-      const safetyResult = calculateSafety(weatherData)
-setSafety(safetyResult)
+      const weather: WeatherPoint[] = weatherNested.flat();
 
-console.log("Safety:", safetyResult)
+      const forecastAlerts = generateForecastAlerts(weather);
+      setAlerts(forecastAlerts);
 
-      setWeather(weatherData)
+      const segs = buildRouteSegments(route, weather);
+      setSegments(segs);
+      /* ⭐ Phase 4: Best departure time */
+      const { best } = getBestDepartureTime(weather, segs);
 
-      console.log("Weather along route:", weatherData)
-    } catch (err: any) {
-  alert(
-    "Route is too long or unsupported by the routing service. Try a shorter route."
-  )
-}
- finally {
-      setLoading(false)
+      setBestDeparture(best);
+
+      /* 4️⃣ Build route segments */
+
+      /* 5️⃣ Calculate overall safety */
+      const safetyResult = calculateSafety(weather);
+      setSafety(safetyResult);
+    } catch (err) {
+      alert("Route too long or unsupported. Try a shorter route.");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -68,45 +71,96 @@ console.log("Safety:", safetyResult)
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-white">
-          Welcome, Anmol Agarwals
+          Welcome, Anmol Agarwal
         </h1>
-        <p className="text-gray-300">
-          Trust Score: <span className="text-white">75</span>
-        </p>
       </div>
-      {safety && (
-  <div
-    className={`p-4 rounded-xl border text-white ${
-      safety.level === "SAFE"
-        ? "bg-green-600"
-        : safety.level === "CAUTION"
-        ? "bg-yellow-500"
-        : "bg-red-600"
-    }`}
-  >
-    <div className="flex items-center justify-between">
-      <h3 className="text-lg font-semibold">
-        Route Safety: {safety.level}
-      </h3>
-      <span className="text-2xl font-bold">
-        {safety.score}/100
-      </span>
-    </div>
-
-    {safety.reasons.length > 0 && (
-      <p className="mt-2 text-sm">
-        Risks: {safety.reasons.join(", ")}
-      </p>
-    )}
-  </div>
-)}
 
       {/* Route + Map */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <RoutePanel onAnalyze={onAnalyze} loading={loading} />
-        <MapView  segments={segments} />
+        {/* Left panel */}
+        <div className="space-y-4">
+          <RoutePanel onAnalyze={onAnalyze} loading={loading} />
+          {alerts.length > 0 && (
+            <div className="space-y-2">
+              {alerts.map((a, i) => (
+                <div
+                  key={i}
+                  className={`p-3 rounded-lg text-sm font-medium ${
+                    a.severity === "SEVERE"
+                      ? "bg-red-600 text-white"
+                      : a.severity === "WARNING"
+                      ? "bg-yellow-500 text-black"
+                      : "bg-blue-500 text-white"
+                  }`}
+                >
+                  ⚠️ {a.message}
+                </div>
+              ))}
+            </div>
+          )}
 
+          {/* Safety Result (compact) */}
+          {safety && (
+            <div
+              className={`rounded-lg p-3 text-white shadow ${
+                safety.level === "SAFE"
+                  ? "bg-green-600"
+                  : safety.level === "CAUTION"
+                  ? "bg-yellow-500"
+                  : "bg-red-600"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-sm">Route Safety</span>
+                <span className="text-lg font-bold">{safety.score}/100</span>
+              </div>
+
+              <p className="text-sm font-semibold mt-1">{safety.level}</p>
+
+              {safety.reasons.length > 0 && (
+                <p className="text-xs mt-1 opacity-90">
+                  {safety.reasons.join(", ")}
+                </p>
+              )}
+            </div>
+          )}
+
+          <RouteLegend />
+          {bestDeparture && (
+            <div className="rounded-lg p-3 border bg-white shadow text-sm">
+              <div className="text-gray-500">Best departure time</div>
+
+              <div className="flex items-center justify-between mt-1">
+                <span className="font-semibold text-lg">
+                  {bestDeparture.label}
+                </span>
+
+                <span
+                  className={`px-2 py-1 rounded text-xs font-bold ${
+                    bestDeparture.level === "SAFE"
+                      ? "bg-green-100 text-green-700"
+                      : bestDeparture.level === "CAUTION"
+                      ? "bg-yellow-100 text-yellow-700"
+                      : "bg-red-100 text-red-700"
+                  }`}
+                >
+                  {bestDeparture.level}
+                </span>
+              </div>
+
+              <div className="text-xs text-gray-600 mt-1">
+                Safety score: {bestDeparture.score} · Dangerous segments:{" "}
+                {bestDeparture.dangerPercent}%
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Map */}
+        <div className="lg:col-span-2">
+          <MapView segments={segments} />
+        </div>
       </div>
     </div>
-  )
+  );
 }
