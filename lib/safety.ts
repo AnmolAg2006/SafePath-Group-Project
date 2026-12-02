@@ -1,61 +1,96 @@
 import { WeatherPoint } from "./weather"
 
+export type SafetyLevel = "SAFE" | "CAUTION" | "DANGER"
+
 export type SafetyResult = {
   score: number
-  level: "SAFE" | "CAUTION" | "DANGER"
+  level: SafetyLevel
   reasons: string[]
 }
 
-export function calculateSafety(weather: WeatherPoint[]): SafetyResult {
-  let risk = 0
-  const reasons: string[] = []
-
-  for (const w of weather) {
-    // 🌡️ Temperature risk
-    if (w.temp >= 45) {
-      risk += 30
-      reasons.push("Extreme heat")
-    } else if (w.temp >= 40) {
-      risk += 20
-      reasons.push("High temperature")
-    }
-
-    // 💨 Wind risk
-    if (w.wind >= 20) {
-      risk += 25
-      reasons.push("Strong winds")
-    } else if (w.wind >= 12) {
-      risk += 15
-      reasons.push("Moderate winds")
-    }
-
-    // 🌧️ Weather condition risk
-    if (
-      ["Rain", "Thunderstorm", "Snow"].includes(w.condition)
-    ) {
-      risk += 20
-      reasons.push(w.condition)
-    }
-
-    // 💧 Humidity (fog / discomfort)
-    if (w.humidity >= 90) {
-      risk += 10
-      reasons.push("High humidity")
+/**
+ * IMD-style safety calculation
+ * Conservative + gradual (no instant 0/100)
+ */
+export function calculateSafety(
+  weather: WeatherPoint[]
+): SafetyResult {
+  if (!weather.length) {
+    return {
+      score: 100,
+      level: "SAFE",
+      reasons: [],
     }
   }
 
-  // Cap max risk
-  risk = Math.min(risk, 100)
+  let risk = 0
+  const reasons = new Set<string>()
 
-  const score = Math.max(100 - risk, 0)
+  for (const w of weather) {
+    /* 🌡️ Temperature (India tuned) */
+    if (w.temp >= 38) {
+      risk += 6
+      reasons.add("Extreme heat expected")
+    } else if (w.temp >= 33) {
+      risk += 3
+      reasons.add("High temperature")
+    }
 
-  let level: SafetyResult["level"] = "SAFE"
-  if (score < 40) level = "DANGER"
-  else if (score < 70) level = "CAUTION"
+    /* 💧 Humidity (coastal & monsoon aware) */
+    if (w.humidity >= 85) {
+      risk += 6
+      reasons.add("Very high humidity")
+    } else if (w.humidity >= 70) {
+      risk += 3
+      reasons.add("High humidity")
+    }
+
+    /* 💨 Wind */
+    if (w.wind >= 20) {
+      risk += 7
+      reasons.add("Strong winds")
+    } else if (w.wind >= 12) {
+      risk += 4
+      reasons.add("Moderate winds")
+    }
+
+    /* 🌧️ Weather conditions */
+    switch (w.condition) {
+      case "Thunderstorm":
+        risk += 12
+        reasons.add("Thunderstorm activity")
+        break
+      case "Rain":
+      case "Drizzle":
+        risk += 6
+        reasons.add("Rainfall expected")
+        break
+      case "Fog":
+      case "Mist":
+        risk += 5
+        reasons.add("Low visibility conditions")
+        break
+      case "Smoke":
+      case "Haze":
+        risk += 4
+        reasons.add("Poor air quality")
+        break
+    }
+  }
+
+  /* 🧮 Normalize risk */
+  const maxRisk = weather.length * 25
+  const normalizedRisk = Math.min(100, Math.round((risk / maxRisk) * 100))
+  const score = Math.max(0, 100 - normalizedRisk)
+
+  /* 🚦 Safety level */
+  let level: SafetyLevel = "SAFE"
+  if (score <= 40) level = "DANGER"
+  else if (score <= 70) level = "CAUTION"
 
   return {
     score,
     level,
-    reasons: [...new Set(reasons)],
+    reasons: Array.from(reasons).slice(0, 4),
   }
 }

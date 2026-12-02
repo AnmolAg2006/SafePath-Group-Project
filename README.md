@@ -65,4 +65,6 @@ and clean scalable architecture.
 
 ## Source attribution
 
-This baseline is imported from the original [Safe-Path project](https://github.com/AnmolAg2006/Safe-Path), created by AnmolAg2006. Source snapshot: commit `fce6ade173c3b15fc199ab5b358c2a221a13d83a`.
+This baseline is imported from the original [Safe-Path project](https://github.com/AnmolAg2006/Safe-Path), created by AnmolAg2006.
+
+Integrated source commit range: [`fce6ade173c3b15fc199ab5b358c2a221a13d83a`](https://github.com/AnmolAg2006/Safe-Path/commit/fce6ade173c3b15fc199ab5b358c2a221a13d83a)..[`c82bce9`](https://github.com/AnmolAg2006/Safe-Path/commit/c82bce9). The range is integrated as a snapshot without importing old commit history. Changes after `c82bce9` are excluded.
