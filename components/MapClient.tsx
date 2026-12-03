@@ -6,17 +6,23 @@ import "leaflet/dist/leaflet.css"
 import MapSection from "./MapSection"
 import FitBounds from "./FitBounds"
 import { RouteSegment } from "@/lib/routeSegments"
+import type { RiskCluster } from "@/lib/riskClustering"
 
 type Props = {
   segments: RouteSegment[]
   highlightedIndex: number | null
   focusPoint: [number, number] | null
+  riskClusters: RiskCluster[]
+  manualFocus: boolean
+
 }
 
 export default function MapClient({
   segments,
   highlightedIndex,
   focusPoint,
+  riskClusters,
+  manualFocus,
 }: Props) {
   const [mapError, setMapError] = useState(false)
   const [retryKey, setRetryKey] = useState(0)
@@ -43,8 +49,9 @@ export default function MapClient({
           segments={segments}
           highlightedIndex={highlightedIndex}
           focusPoint={focusPoint}
+          riskClusters={riskClusters}
         />
-        {!focusPoint && <FitBounds points={points} />}
+        {!manualFocus && !focusPoint && <FitBounds points={points} />}
       </MapContainer>
 
       {mapError && (

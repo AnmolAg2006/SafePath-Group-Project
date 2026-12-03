@@ -1,84 +1,90 @@
 import type { RouteExplanation } from "./routeExplanation"
 
 export type SavedRoute = {
-  id: string
+  _id: string
   from: string
   to: string
   distanceKm: number
   riskZones: number
   explanation: RouteExplanation
-  timestamp: number
-  pinned?: boolean   // ✅ NEW
+  createdAt: string
+  pinned?: boolean
 }
 
-
-const KEY = "safepath-history"
-const MAX = 5
-export const ROUTE_HISTORY_UPDATED_EVENT = "safepath-history-updated"
-
-export function getRouteHistorySnapshot() {
-  return localStorage.getItem(KEY) || "[]"
+declare global {
+  interface Window {
+    addOptimisticRoute?: (route: SavedRoute) => void
+  }
 }
 
-export function sortRoutes(routes: SavedRoute[]) {
-  return [...routes].sort((a, b) =>
+export async function saveRoute(route: {
+  from: string
+  to: string
+  distanceKm: number
+  riskZones: number
+  explanation: RouteExplanation
+}) {
+  try {
+    const response = await fetch("/api/routes/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        origin: route.from,
+        destination: route.to,
+        distanceKm: route.distanceKm,
+        riskZones: route.riskZones,
+        explanation: route.explanation,
+      }),
+    })
+
+    if (!response.ok) {
+      throw new Error(`Route save failed with status ${response.status}`)
+    }
+  } catch (error) {
+    console.error("Failed to save route:", error)
+  }
+}
+
+export async function getRecentRoutes(): Promise<SavedRoute[]> {
+  const response = await fetch("/api/routes/list", {
+    cache: "no-store",
+  })
+
+  if (!response.ok) {
+    throw new Error(`Recent routes request failed with status ${response.status}`)
+  }
+
+  return response.json()
+}
+
+export async function deleteRoute(id: string) {
+  const response = await fetch(`/api/routes/${id}`, {
+    method: "DELETE",
+  })
+
+  if (!response.ok) {
+    throw new Error(`Route deletion failed with status ${response.status}`)
+  }
+}
+
+export async function togglePin(id: string) {
+  const response = await fetch(`/api/routes/${id}/pin`, {
+    method: "PATCH",
+  })
+
+  if (!response.ok) {
+    throw new Error(`Route pin update failed with status ${response.status}`)
+  }
+}
+
+export async function getSortedRoutes(): Promise<SavedRoute[]> {
+  const routes = await getRecentRoutes()
+
+  return routes.sort((a, b) =>
     a.pinned === b.pinned
-      ? b.timestamp - a.timestamp
+      ? new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       : a.pinned
-      ? -1
-      : 1
+        ? -1
+        : 1
   )
-}
-
-function notifyRouteHistoryUpdated() {
-  window.dispatchEvent(new Event(ROUTE_HISTORY_UPDATED_EVENT))
-}
-
-export function saveRoute(route: SavedRoute) {
-  const existing: SavedRoute[] =
-    JSON.parse(localStorage.getItem(KEY) || "[]")
-
-  // remove duplicate (same from → to)
-  const filtered = existing.filter(
-    r => !(r.from === route.from && r.to === route.to)
-  )
-
-  const updated = [route, ...filtered].slice(0, MAX)
-  localStorage.setItem(KEY, JSON.stringify(updated))
-  notifyRouteHistoryUpdated()
-}
-
-
-export function getSavedRoutes(): SavedRoute[] {
-  return JSON.parse(localStorage.getItem(KEY) || "[]")
-}
-export function deleteRoute(id: string) {
-  const routes: SavedRoute[] =
-    JSON.parse(localStorage.getItem(KEY) || "[]")
-
-  localStorage.setItem(
-    KEY,
-    JSON.stringify(routes.filter(r => r.id !== id))
-  )
-  notifyRouteHistoryUpdated()
-}
-
-export function togglePin(id: string) {
-  const routes: SavedRoute[] =
-    JSON.parse(localStorage.getItem(KEY) || "[]")
-
-  const updated = routes.map(r =>
-    r.id === id ? { ...r, pinned: !r.pinned } : r
-  )
-
-  // pinned routes on top
-  updated.sort((a, b) =>
-    a.pinned === b.pinned ? b.timestamp - a.timestamp : a.pinned ? -1 : 1
-  )
-
-  localStorage.setItem(KEY, JSON.stringify(updated))
-  notifyRouteHistoryUpdated()
-}
-export function getSortedRoutes(): SavedRoute[] {
-  return sortRoutes(getSavedRoutes())
 }

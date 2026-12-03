@@ -4,9 +4,10 @@ import dynamic from "next/dynamic"
 import { useEffect } from "react"
 import { useMap } from "react-leaflet"
 import { RouteSegment } from "@/lib/routeSegments"
+import type { RiskCluster } from "@/lib/riskClustering"
 
 const Polyline = dynamic(
-  () => import("react-leaflet").then(m => m.Polyline),
+  () => import("react-leaflet").then((m) => m.Polyline),
   { ssr: false }
 )
 
@@ -14,12 +15,14 @@ type Props = {
   segments: RouteSegment[]
   highlightedIndex: number | null
   focusPoint: [number, number] | null
+  riskClusters: RiskCluster[]
 }
 
 export default function MapSection({
   segments,
   highlightedIndex,
   focusPoint,
+  riskClusters,
 }: Props) {
   const map = useMap()
 
@@ -37,9 +40,10 @@ export default function MapSection({
 
   return (
     <>
+      {/* BASE ROUTE SEGMENTS (existing logic untouched) */}
       {segments.map((seg, idx) => (
         <Polyline
-          key={idx}
+          key={`seg-${idx}`}
           positions={seg.points}
           pathOptions={{
             color: colorMap[seg.level],
@@ -47,7 +51,7 @@ export default function MapSection({
             opacity: idx === highlightedIndex ? 1 : 0.6,
           }}
           eventHandlers={{
-            mousemove: (e) => {
+            mouseover: (e) => {
               const popup = `
                 <b>${seg.level}</b><br/>
                 🌡 Temp: ${seg.weather.temp}°C<br/>
@@ -63,6 +67,28 @@ export default function MapSection({
           }}
         />
       ))}
+
+      {/* 🔴🟡 RISK CLUSTER OVERLAYS */}
+      {riskClusters.map((cluster, idx) => {
+        const clusterPoints = segments
+          .slice(cluster.startIndex, cluster.endIndex + 1)
+          .flatMap((s) => s.points)
+
+        if (clusterPoints.length === 0) return null
+
+        return (
+          <Polyline
+            key={`cluster-${idx}`}
+            positions={clusterPoints}
+            pathOptions={{
+              color: cluster.severity === "HIGH" ? "#b91c1c" : "#d97706",
+              weight: 14,
+              opacity: 0.18,
+              interactive: false,
+            }}
+          />
+        )
+      })}
     </>
   )
 }

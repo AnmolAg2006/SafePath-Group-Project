@@ -69,4 +69,4 @@ This baseline is imported from the original [Safe-Path project](https://github.c
 
 Previously integrated source range: [`fce6ade173c3b15fc199ab5b358c2a221a13d83a`](https://github.com/AnmolAg2006/Safe-Path/commit/fce6ade173c3b15fc199ab5b358c2a221a13d83a)..[`c82bce9`](https://github.com/AnmolAg2006/Safe-Path/commit/c82bce9).
 
-Newly integrated source range: [`c82bce9`](https://github.com/AnmolAg2006/Safe-Path/commit/c82bce9)..[`af6c952`](https://github.com/AnmolAg2006/Safe-Path/commit/af6c952). These changes are integrated as a snapshot without importing old commit history; changes after `af6c952` are excluded.
+Newly integrated source range: [`af6c952b6c9a0931cde6e114ce31c0a43344347b`](https://github.com/AnmolAg2006/Safe-Path/commit/af6c952b6c9a0931cde6e114ce31c0a43344347b)..[`bca6ac41d436601323a8058e650cab08cc865978`](https://github.com/AnmolAg2006/Safe-Path/commit/bca6ac41d436601323a8058e650cab08cc865978) (base exclusive, endpoint inclusive). These changes are integrated as a snapshot without importing old commit history; changes after `bca6ac4` are excluded.
