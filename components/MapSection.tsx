@@ -52,11 +52,14 @@ export default function MapSection({
           }}
           eventHandlers={{
             mouseover: (e) => {
+              const weather = seg.weather
               const popup = `
                 <b>${seg.level}</b><br/>
-                🌡 Temp: ${seg.weather.temp}°C<br/>
-                💧 Humidity: ${seg.weather.humidity}%<br/>
-                💨 Wind: ${seg.weather.wind} m/s<br/>
+                ${weather
+                  ? `🌡 Temp: ${weather.temp}°C<br/>
+                💧 Humidity: ${weather.humidity}%<br/>
+                💨 Wind: ${weather.wind} m/s<br/>`
+                  : "⚠️ Weather data unavailable<br/>"}
                 ⏱ ETA: ${new Date(seg.arrivalTime).toLocaleTimeString()}
               `
               e.target.bindPopup(popup).openPopup()
