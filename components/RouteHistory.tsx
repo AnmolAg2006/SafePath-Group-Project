@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
+import toast from "react-hot-toast"
 import {
   deleteRoute,
   getSortedRoutes,
@@ -104,6 +105,13 @@ export default function RouteHistory({
           <p className="mt-1 text-xs text-gray-500">
             Analyze a route and it will appear here for quick access.
           </p>
+          <button
+            type="button"
+            onClick={() => onAnalyze("Agra", "Mathura")}
+            className="mt-3 text-sm font-medium text-blue-600 hover:text-blue-700"
+          >
+            Try a sample route: Agra to Mathura
+          </button>
         </div>
       ) : (
         <div className="max-h-[260px] space-y-3 overflow-y-auto pr-1 scrollbar-thin">
@@ -146,14 +154,20 @@ export default function RouteHistory({
 
                   <div className="mt-2 flex gap-2">
                     <button
-                      onClick={() => onAnalyze(route.from, route.to)}
-                      className="rounded-lg bg-gray-300 px-4 py-2 text-sm text-black hover:opacity-90 active:scale-[0.98]"
+                      onClick={() => {
+                        toast.success(`Analyzing route: ${route.from} → ${route.to}`)
+                        onAnalyze(route.from, route.to)
+                      }}
+                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 active:scale-[0.98]"
                     >
                       ▶ Analyze
                     </button>
                     <button
                       onClick={() =>
-                        void updateRoute(() => togglePin(route._id))
+                        void updateRoute(async () => {
+                          await togglePin(route._id)
+                          toast.success(route.pinned ? "Route unpinned" : "Route pinned to top")
+                        })
                       }
                       className="rounded-md border px-2 py-1 text-xs hover:bg-white"
                       title={route.pinned ? "Unpin route" : "Pin route"}
@@ -161,9 +175,13 @@ export default function RouteHistory({
                       {route.pinned ? "Un📌" : "📌"}
                     </button>
                     <button
-                      onClick={() =>
-                        void updateRoute(() => deleteRoute(route._id))
-                      }
+                      onClick={() => {
+                        if (!window.confirm("Are you sure you want to delete this route?")) return
+                        void updateRoute(async () => {
+                          await deleteRoute(route._id)
+                          toast.success("Route removed")
+                        })
+                      }}
                       className="rounded-md border px-2 py-1 text-xs text-red-600 hover:bg-red-50"
                       title="Delete route"
                     >
