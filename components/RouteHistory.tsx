@@ -1,117 +1,181 @@
-"use client";
+"use client"
 
-import { useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react"
+import { AnimatePresence, motion } from "framer-motion"
 import {
-  getRouteHistorySnapshot,
-  ROUTE_HISTORY_UPDATED_EVENT,
-  sortRoutes,
   deleteRoute,
+  getSortedRoutes,
   togglePin,
   type SavedRoute,
-} from "@/lib/routeHistory";
-import { AnimatePresence, motion } from "framer-motion"
-
-const EMPTY_HISTORY_SNAPSHOT = "[]"
-
-function subscribeToHistory(onStoreChange: () => void) {
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener(ROUTE_HISTORY_UPDATED_EVENT, onStoreChange);
-  return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener(ROUTE_HISTORY_UPDATED_EVENT, onStoreChange);
-  };
-}
+} from "@/lib/routeHistory"
 
 export default function RouteHistory({
   onAnalyze,
+  refreshKey,
 }: {
-  onAnalyze: (from: string, to: string) => void;
+  onAnalyze: (from: string, to: string) => void
+  refreshKey: number
 }) {
-  const snapshot = useSyncExternalStore(
-    subscribeToHistory,
-    getRouteHistorySnapshot,
-    () => EMPTY_HISTORY_SNAPSHOT
-  );
-  const routes = useMemo(() => {
-    const savedRoutes: SavedRoute[] = JSON.parse(snapshot);
-    return sortRoutes(savedRoutes);
-  }, [snapshot]);
+  const [routes, setRoutes] = useState<SavedRoute[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  if (routes.length === 0) {
-    return (
-      <div className="rounded-lg border border-dashed bg-white p-4 text-center">
-        <div
-          aria-hidden="true"
-          className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-lg"
-        >
-          🕘
-        </div>
-        <p className="text-sm font-semibold text-gray-800">No recent routes yet</p>
-        <p className="mt-1 text-xs text-gray-500">
-          Analyze a route and it will appear here for quick access.
-        </p>
-      </div>
-    );
+  const refresh = useCallback(async () => {
+    setLoading(true)
+    try {
+      setRoutes(await getSortedRoutes())
+      setError(null)
+    } catch (loadError) {
+      console.error("Failed to load recent routes:", loadError)
+      setRoutes([])
+      setError("Recent routes could not be loaded. Please try again.")
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh, refreshKey])
+
+  const addOptimisticRoute = useCallback((route: SavedRoute) => {
+    setRoutes((previous) => [
+      route,
+      ...previous.filter(
+        (existing) =>
+          existing.from !== route.from || existing.to !== route.to
+      ),
+    ])
+    setError(null)
+  }, [])
+
+  useEffect(() => {
+    window.addOptimisticRoute = addOptimisticRoute
+    return () => {
+      delete window.addOptimisticRoute
+    }
+  }, [addOptimisticRoute])
+
+  async function updateRoute(action: () => Promise<void>) {
+    try {
+      await action()
+      await refresh()
+    } catch (actionError) {
+      console.error("Failed to update recent route:", actionError)
+      setError("This route could not be updated. Please try again.")
+    }
   }
 
   return (
-    <div className="rounded-lg border bg-white p-3 shadow text-sm">
-      <div className="font-semibold mb-2">🕘 Recent Routes</div>
+    <div className="rounded-lg border bg-white p-3 text-sm shadow">
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        Recent Routes
+      </h2>
 
-      {/* 👇 Scroll container */}
-      <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1 scrollbar-thin">
-        <AnimatePresence initial={false}>
-          {routes.map((r) => (
-            <motion.div
-              key={r.id}
-              layout
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="rounded border p-2 bg-gray-50"
-            >
-              <div className="font-medium">
-                {r.from} → {r.to}
-                {r.pinned && <span className="ml-1">📌</span>}
-              </div>
+      {error ? (
+        <div
+          role="alert"
+          className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
+          <p>{error}</p>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="mt-2 font-semibold underline"
+          >
+            Retry
+          </button>
+        </div>
+      ) : loading ? (
+        <p role="status" className="p-3 text-center text-sm text-gray-500">
+          Loading recent routes…
+        </p>
+      ) : routes.length === 0 ? (
+        <div className="rounded-lg border border-dashed p-4 text-center">
+          <div
+            aria-hidden="true"
+            className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-lg"
+          >
+            🕘
+          </div>
+          <p className="text-sm font-semibold text-gray-800">
+            No recent routes yet
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            Analyze a route and it will appear here for quick access.
+          </p>
+        </div>
+      ) : (
+        <div className="max-h-[260px] space-y-3 overflow-y-auto pr-1 scrollbar-thin">
+          <AnimatePresence initial={false}>
+            {routes.map((route) => {
+              const level = route.explanation.level.toLowerCase()
+              const badgeClass =
+                level === "safe" || level === "low"
+                  ? "bg-green-100 text-green-700"
+                  : level === "high"
+                    ? "bg-red-100 text-red-700"
+                    : "bg-yellow-100 text-yellow-700"
 
-              <div className="text-xs text-gray-600 mb-2">
-                {r.distanceKm.toFixed(1)} km · {r.explanation.level}
-              </div>
-
-              <div className="flex gap-2">
-                <button
-                  onClick={() => onAnalyze(r.from, r.to)}
-                  className="flex-1 border rounded px-2 py-1 text-xs hover:bg-white"
+              return (
+                <motion.div
+                  key={route._id}
+                  layout
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="rounded-xl border bg-gray-50 px-3 py-2"
                 >
-                  ▶ Analyze
-                </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-sm font-medium">
+                      {route.from} → {route.to}
+                      {route.pinned && <span className="ml-1">📌</span>}
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-[2px] text-[10px] ${badgeClass}`}
+                    >
+                      {route.explanation.level.toUpperCase()}
+                    </span>
+                  </div>
 
-                <button
-                  onClick={() => {
-                    togglePin(r.id);
-                  }}
-                  className="border rounded px-2 py-1 text-xs hover:bg-white"
-                  title={r.pinned ? "Unpin route" : "Pin route"}
-                >
-                  {r.pinned ? "Un📌" : "📌"}
-                </button>
+                  <div className="mt-1 text-xs text-gray-500">
+                    {route.distanceKm.toFixed(1)} km ·{" "}
+                    {new Date(route.createdAt).toLocaleString()}
+                  </div>
 
-                <button
-                  onClick={() => {
-                    deleteRoute(r.id);
-                  }}
-                  className="border rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50"
-                  title="Delete route"
-                >
-                  ❌
-                </button>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+                  <div className="mt-2 flex gap-2">
+                    <button
+                      onClick={() => onAnalyze(route.from, route.to)}
+                      className="rounded-lg bg-gray-300 px-4 py-2 text-sm text-black hover:opacity-90 active:scale-[0.98]"
+                    >
+                      ▶ Analyze
+                    </button>
+                    <button
+                      onClick={() =>
+                        void updateRoute(() => togglePin(route._id))
+                      }
+                      className="rounded-md border px-2 py-1 text-xs hover:bg-white"
+                      title={route.pinned ? "Unpin route" : "Pin route"}
+                    >
+                      {route.pinned ? "Un📌" : "📌"}
+                    </button>
+                    <button
+                      onClick={() =>
+                        void updateRoute(() => deleteRoute(route._id))
+                      }
+                      className="rounded-md border px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                      title="Delete route"
+                    >
+                      ❌
+                    </button>
+                  </div>
+                </motion.div>
+              )
+            })}
+          </AnimatePresence>
+        </div>
+      )}
     </div>
-  );
+  )
 }
